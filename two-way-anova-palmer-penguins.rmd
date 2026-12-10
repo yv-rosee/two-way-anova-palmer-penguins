@@ -1,0 +1,103 @@
+---
+title: "Two-Way ANOVA - Palmer Penguins"
+author: "Yvonna Roselle D. Pepito"
+date: "`December 10, 2026`"
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+---
+
+# 1. Introduction
+
+This study examines whether penguin body mass differs according to species (Adelie, Chinstrap, and Gentoo) and sex, and whether the effect of species on body mass depends on sex.
+
+
+
+# 2. Dataset
+
+data("penguins")
+
+# Inspect raw dataset as required
+
+head(penguins) str(penguins) summary(penguins) dim(penguins)
+
+# Select the three required variables and remove incomplete records
+
+penguins_clean \<- penguins %\>% select(species, sex, body_mass_g) %\>% drop_na(body_mass_g, species, sex) %\>% mutate( species = factor(species), sex = factor(sex) )
+
+# Inspect cleaned dataset and report final sample size
+
+head(penguins_clean) str(penguins_clean) cat("Final retained sample size (N):", nrow(penguins_clean), "\n")
+
+
+
+# 3. Descriptive Statistics
+
+desc_table \<- penguins_clean %\>% group_by(species, sex) %\>% summarise( N = n(), Mean = round(mean(body_mass_g), 2), SD = round(sd(body_mass_g), 2), .groups = "drop" )
+
+kable(desc_table, caption = "Descriptive Statistics of Body Mass (g) by Species and Sex")
+
+
+
+# 4. Data Visualization
+
+# Boxplots of body mass grouped by species and sex
+
+ggplot(penguins_clean, aes(x = species, y = body_mass_g, fill = sex)) + geom_boxplot() + labs( title = "Penguin Body Mass by Species and Sex", x = "Species", y = "Body Mass (g)", fill = "Sex" ) + theme_minimal()
+
+# Interaction plot showing mean body mass for each combination of species and sex
+
+interaction_df \<- penguins_clean %\>% group_by(species, sex) %\>% summarise( Mean = mean(body_mass_g), SE = sd(body_mass_g) / sqrt(n()), .groups = "drop" )
+
+ggplot(interaction_df, aes(x = species, y = Mean, color = sex, group = sex)) + geom_line(linewidth = 1) + geom_point(size = 3) + geom_errorbar(aes(ymin = Mean - SE, ymax = Mean + SE), width = 0.1) + labs( title = "Interaction Plot: Mean Body Mass by Species and Sex", x = "Species", y = "Mean Body Mass (g)", color = "Sex" ) + theme_minimal()
+
+
+
+# 5. Assumption Testing
+
+penguins_clean \<- penguins_clean %\>% mutate(group = interaction(species, sex))
+
+model \<- aov(body_mass_g \~ species \* sex, data = penguins_clean)
+
+# Normality of residuals
+
+shapiro.test(residuals(model))
+
+# Homogeneity of variance
+
+leveneTest(body_mass_g \~ group, data = penguins_clean)
+
+# Residual diagnostic plots (Residuals vs Fitted and Normal Q-Q)
+
+par(mfrow = c(1, 2)) plot(model, which = 1) plot(model, which = 2) par(mfrow = c(1, 1))
+
+
+
+# 6. Two-Way ANOVA
+options(contrasts = c("contr.sum", "contr.poly"))
+model \<- aov(body_mass_g \~ species \* sex, data = penguins_clean)
+Anova(model, type = 3)
+
+
+# 7. Post-Hoc Analysis
+emm \<- emmeans(model, \~ species \* sex)
+# Simple effects: Species differences within each Sex (Tukey-adjusted)
+pairs(emm, simple = "species", adjust = "tukey")
+# Simple effects: Sex differences within each Species (Holm-adjusted)
+pairs(emm, simple = "sex", adjust = "holm")
+# All pairwise cell comparisons (Bonferroni-adjusted)
+pairs(emm, adjust = "bonferroni")
+
+
+# 8. Effect Size
+eta_squared(model, partial = TRUE)
+
+
+# 9. Conclusion
+
+A Two-Way Between-Subjects ANOVA ($N = 333$) was conducted to evaluate the correlation of species and sex on penguin body mass. All model assumptions—residual normality (Shapiro-Wilk $p = 0.653$), homogeneity of variances (Levene's $p = 0.209$), and absence of extreme outliers—were satisfied.
+
+Using Type III sums of squares with sum-to-zero contrasts at $\alpha = 0.05$, statistically significant effects were found for species ($F(2, 327) = 602.71, p < 0.001, \eta_p^2 = 0.79$), sex ($F(1, 327) = 391.43, p < 0.001, \eta_p^2 = 0.54$), and the species $\times$ sex interaction ($F(2, 327) = 8.76, p = 0.0002, \eta_p^2 = 0.05$). Comparisons showed that Gentoo penguins are substantially heavier than Adelie and Chinstrap penguins between both sexes, while Adelie and Chinstrap do not differ significantly; furthermore, males are heavier than females in every species, with the largest sexual dimorphism in Gentoo ($805.09\text{ g}$) and Adelie ($674.66\text{ g}$) compared to Chinstrap ($411.76\text{ g}$).
+
+The large effect sizes for species and sex reflect substantial ecological and morphological divergence, whereas the smaller interaction effect size indicates that sex differences remain consistent in direction across species and vary only in magnitude. Because the Palmer Penguins dataset is observational, these findings represent associations rather than causal effects.
